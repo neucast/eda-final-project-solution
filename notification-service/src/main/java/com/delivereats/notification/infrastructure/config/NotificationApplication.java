@@ -4,6 +4,7 @@ import com.delivereats.notification.application.service.NotificationApplicationS
 import com.delivereats.notification.domain.port.in.SendNotificationUseCase;
 import com.delivereats.notification.domain.port.out.NotificationRepositoryPort;
 import com.delivereats.notification.domain.port.out.TrackingPort;
+import com.delivereats.notification.infrastructure.adapter.in.event.OrderFailedEventSubscriber;
 import com.delivereats.notification.infrastructure.adapter.in.event.RiderAssignedEventSubscriber;
 import com.delivereats.notification.infrastructure.adapter.in.rest.NotificationResource;
 import com.delivereats.notification.infrastructure.adapter.out.event.EventBusTrackingAdapter;
@@ -51,6 +52,7 @@ public class NotificationApplication {
 
         if ("kafka".equalsIgnoreCase(broker)) {
             new RiderAssignedEventSubscriber(eventBus, sendNotificationUseCase).subscribe();
+            new OrderFailedEventSubscriber(eventBus, sendNotificationUseCase).subscribe();
         }
 
         NotificationResource notificationResource = new NotificationResource(sendNotificationUseCase);

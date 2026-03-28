@@ -5,6 +5,7 @@ import com.delivereats.order.domain.port.in.CancelOrderUseCase;
 import com.delivereats.order.domain.port.in.CreateOrderUseCase;
 import com.delivereats.order.domain.port.in.GetOrderStatusUseCase;
 import com.delivereats.order.domain.port.out.KitchenPort;
+import com.delivereats.order.infrastructure.adapter.in.event.DlqFailureHandler;
 import com.delivereats.order.infrastructure.adapter.in.rest.OrderResource;
 import com.delivereats.order.infrastructure.adapter.out.event.EventBusKitchenAdapter;
 import com.delivereats.order.infrastructure.adapter.out.persistence.InMemoryOrderRepository;
@@ -42,6 +43,11 @@ public class OrderApplication {
         }
 
         OrderApplicationService applicationService = new OrderApplicationService(repository, kitchenPort);
+
+        // ── DLQ handler: subscribes to all *.dlq topics, cancels orders, notifies customers ──
+        if ("kafka".equalsIgnoreCase(broker)) {
+            new DlqFailureHandler(eventBus, applicationService).subscribe();
+        }
 
         ResourceConfig config = new ResourceConfig();
         config.register(OrderResource.class);

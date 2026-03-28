@@ -5,6 +5,9 @@ import com.delivereats.tracking.application.dto.CreateTrackingRequest;
 import com.delivereats.tracking.domain.event.NotificationSentEvent;
 import com.delivereats.tracking.domain.port.in.CreateTrackingUseCase;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class NotificationSentEventSubscriber {
 
     private static final String TOPIC = "notification.sent";
@@ -12,6 +15,9 @@ public class NotificationSentEventSubscriber {
 
     private final EventBus eventBus;
     private final CreateTrackingUseCase createTrackingUseCase;
+
+    /** In-process idempotency guard — prevents duplicate tracking entries. */
+    private final Set<String> processedOrderIds = ConcurrentHashMap.newKeySet();
 
     public NotificationSentEventSubscriber(EventBus eventBus, CreateTrackingUseCase createTrackingUseCase) {
         this.eventBus = eventBus;
@@ -24,10 +30,15 @@ public class NotificationSentEventSubscriber {
     }
 
     private void handle(NotificationSentEvent event) {
+        if (processedOrderIds.contains(event.orderId())) {
+            System.out.println("[TrackingService][Idempotency] Order " + event.orderId() + " already processed — skipping duplicate.");
+            return;
+        }
         System.out.println("[TrackingService] Received NotificationSentEvent for order: " + event.orderId());
         String riderName = event.riderName() != null ? event.riderName() : "Rider";
         String estimatedArrival = event.estimatedArrival() != null ? event.estimatedArrival() : "30 minutes";
         CreateTrackingRequest request = new CreateTrackingRequest(event.orderId(), riderName, estimatedArrival);
         createTrackingUseCase.createTracking(request);
+        processedOrderIds.add(event.orderId());
     }
 }
