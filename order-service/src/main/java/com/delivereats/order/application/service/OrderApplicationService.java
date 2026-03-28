@@ -32,29 +32,20 @@ public class OrderApplicationService implements CreateOrderUseCase, GetOrderStat
         Order order = new Order("customer-1", request.customerName(), request.restaurantName(), items);
         orderRepository.save(order);
 
-        System.out.println("[OrderService] Order " + order.getId() + " created. Calling Kitchen Service (SYNC)...");
+        System.out.println("[OrderService] Order " + order.getId() + " created. Publishing OrderCreatedEvent (ASYNC)...");
 
-        // ── SYNCHRONOUS blocking call to Kitchen Service ──
-        List<OrderItemDto> itemDtos = request.items();
+        // ── Publish OrderCreatedEvent — returns immediately ──
         KitchenConfirmationRequest kitchenRequest = new KitchenConfirmationRequest(
-                order.getId(), itemDtos, request.restaurantName()
+                order.getId(), request.items(), request.restaurantName(),
+                request.customerName(), order.getTotalAmount()
         );
-
-        KitchenConfirmationResponse kitchenResponse = kitchenPort.requestConfirmation(kitchenRequest);
-
-        if (kitchenResponse.confirmed()) {
-            order.updateStatus(OrderStatus.KITCHEN_CONFIRMED);
-            orderRepository.updateStatus(order.getId(), OrderStatus.KITCHEN_CONFIRMED);
-            System.out.println("[OrderService] Kitchen confirmed order " + order.getId()
-                    + " (ETA: " + kitchenResponse.estimatedMinutes() + " min)");
-        }
+        kitchenPort.requestConfirmation(kitchenRequest);
 
         return new OrderResponse(
                 order.getId(),
                 order.getStatus().name(),
                 order.getTotalAmount(),
-                "Order processed. Kitchen " + (kitchenResponse.confirmed() ? "confirmed" : "rejected")
-                        + ". ETA: " + kitchenResponse.estimatedMinutes() + " min"
+                "Order accepted. Processing asynchronously."
         );
     }
 

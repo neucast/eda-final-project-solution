@@ -2,10 +2,12 @@ package com.delivereats.tracking.application.service;
 
 import com.delivereats.tracking.application.dto.CreateTrackingRequest;
 import com.delivereats.tracking.application.dto.TrackingResponse;
+import com.delivereats.tracking.domain.event.TrackingCreatedEvent;
 import com.delivereats.tracking.domain.model.TrackingEntry;
 import com.delivereats.tracking.domain.model.TrackingStatus;
 import com.delivereats.tracking.domain.port.in.CreateTrackingUseCase;
 import com.delivereats.tracking.domain.port.in.GetTrackingUseCase;
+import com.delivereats.tracking.domain.port.out.TrackingEventPublisherPort;
 import com.delivereats.tracking.domain.port.out.TrackingRepositoryPort;
 
 import java.util.Optional;
@@ -14,9 +16,12 @@ import java.util.UUID;
 public class TrackingApplicationService implements CreateTrackingUseCase, GetTrackingUseCase {
 
     private final TrackingRepositoryPort trackingRepository;
+    private final TrackingEventPublisherPort eventPublisher;
 
-    public TrackingApplicationService(TrackingRepositoryPort trackingRepository) {
+    public TrackingApplicationService(TrackingRepositoryPort trackingRepository,
+                                      TrackingEventPublisherPort eventPublisher) {
         this.trackingRepository = trackingRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -45,6 +50,10 @@ public class TrackingApplicationService implements CreateTrackingUseCase, GetTra
         trackingRepository.save(entry);
 
         System.out.println("[Tracking] Tracking created: " + trackingNumber + " for order " + request.orderId());
+
+        if (eventPublisher != null) {
+            eventPublisher.publishTrackingCreated(new TrackingCreatedEvent(request.orderId(), trackingNumber));
+        }
 
         return new TrackingResponse(trackingNumber, TrackingStatus.CREATED.name(), request.riderName(), request.estimatedArrival());
     }

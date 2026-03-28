@@ -42,15 +42,15 @@ public class OrderResource {
 
     @POST
     public Response createOrder(CreateOrderRequest request) {
-        System.out.println("[OrderResource] POST /api/orders - Creating order (SYNC chain starts)...");
+        System.out.println("[OrderResource] POST /api/orders - Accepting order (async EDA)...");
         long start = System.currentTimeMillis();
 
         OrderResponse response = createOrderUseCase.createOrder(request);
 
         long elapsed = System.currentTimeMillis() - start;
-        System.out.println("[OrderResource] Order created in " + elapsed + "ms (blocking!)");
+        System.out.println("[OrderResource] Order accepted in " + elapsed + "ms — processing continues asynchronously");
 
-        return Response.status(Response.Status.CREATED).entity(response).build();
+        return Response.accepted(response).build();
     }
 
     @GET

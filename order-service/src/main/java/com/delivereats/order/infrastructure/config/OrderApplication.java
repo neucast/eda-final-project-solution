@@ -4,9 +4,13 @@ import com.delivereats.order.application.service.OrderApplicationService;
 import com.delivereats.order.domain.port.in.CancelOrderUseCase;
 import com.delivereats.order.domain.port.in.CreateOrderUseCase;
 import com.delivereats.order.domain.port.in.GetOrderStatusUseCase;
+import com.delivereats.order.domain.port.out.KitchenPort;
 import com.delivereats.order.infrastructure.adapter.in.rest.OrderResource;
+import com.delivereats.order.infrastructure.adapter.out.event.EventBusKitchenAdapter;
 import com.delivereats.order.infrastructure.adapter.out.persistence.InMemoryOrderRepository;
 import com.delivereats.order.infrastructure.adapter.out.rest.HttpKitchenAdapter;
+import com.delivereats.shared.infrastructure.messaging.EventBus;
+import com.delivereats.shared.infrastructure.messaging.KafkaEventBus;
 import org.glassfish.grizzly.http.server.HttpServer;
 import org.glassfish.jersey.grizzly2.httpserver.GrizzlyHttpServerFactory;
 import org.glassfish.jersey.jackson.JacksonFeature;
@@ -20,16 +24,25 @@ public class OrderApplication {
     private static final String BASE_URI = "http://0.0.0.0:8080/";
 
     public static void main(String[] args) throws Exception {
-        // ── Infrastructure adapters ──
+        String broker = System.getenv().getOrDefault("BROKER", "none");
+        String kitchenUrl = System.getenv().getOrDefault("NEXT_SERVICE_URL", "http://kitchen-service:8080");
+
         InMemoryOrderRepository repository = new InMemoryOrderRepository();
 
-        String kitchenUrl = System.getenv().getOrDefault("NEXT_SERVICE_URL", "http://kitchen-service:8080");
-        HttpKitchenAdapter kitchenAdapter = new HttpKitchenAdapter(kitchenUrl);
+        KitchenPort kitchenPort;
+        EventBus eventBus = null;
 
-        // ── Application service ──
-        OrderApplicationService applicationService = new OrderApplicationService(repository, kitchenAdapter);
+        if ("kafka".equalsIgnoreCase(broker)) {
+            eventBus = new KafkaEventBus();
+            kitchenPort = new EventBusKitchenAdapter(eventBus);
+            System.out.println("[OrderService] Using async Kafka EventBus adapter");
+        } else {
+            kitchenPort = new HttpKitchenAdapter(kitchenUrl);
+            System.out.println("[OrderService] Using sync HTTP adapter (BROKER=none)");
+        }
 
-        // ── Jersey config with HK2 binding ──
+        OrderApplicationService applicationService = new OrderApplicationService(repository, kitchenPort);
+
         ResourceConfig config = new ResourceConfig();
         config.register(OrderResource.class);
         config.register(JacksonFeature.class);
@@ -43,18 +56,19 @@ public class OrderApplication {
             }
         });
 
-        // ── Start Grizzly server ──
         HttpServer server = GrizzlyHttpServerFactory.createHttpServer(URI.create(BASE_URI), config);
 
+        final EventBus busToClose = eventBus;
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.out.println("[OrderService] Shutting down...");
             server.shutdownNow();
+            if (busToClose != null) busToClose.close();
         }));
 
         System.out.println("========================================");
         System.out.println("  DeliverEats Order Service started");
         System.out.println("  " + BASE_URI);
-        System.out.println("  Kitchen URL: " + kitchenUrl);
+        System.out.println("  Broker: " + broker);
         System.out.println("========================================");
 
         Thread.currentThread().join();
